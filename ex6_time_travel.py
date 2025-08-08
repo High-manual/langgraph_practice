@@ -1,3 +1,4 @@
+# 필요한 라이브러리 및 모듈 import
 from typing import Annotated
 
 from langchain.chat_models import init_chat_model
@@ -12,6 +13,8 @@ from langgraph.prebuilt import ToolNode, tools_condition
 
 from dotenv import load_dotenv
 import os
+
+# 환경변수 파일(.env)에서 API 키들 로드
 load_dotenv()
 os.environ["ANTHROPIC_API_KEY"] = os.getenv("ANTHROPIC_API_KEY")
 os.environ["TAVILY_API_KEY"] = os.getenv("TAVILY_API_KEY")
@@ -42,7 +45,11 @@ graph_builder.add_edge(START, "chatbot")
 memory = InMemorySaver()
 graph = graph_builder.compile(checkpointer=memory)
 
+# === 타임 트래블 기능 테스트를 위한 대화 시나리오 ===
+
 config = {"configurable": {"thread_id": "1"}}
+
+# 첫 번째 대화 - LangGraph 조사 요청
 events = graph.stream(
     {
         "messages": [
@@ -62,6 +69,8 @@ for event in events:
         event["messages"][-1].pretty_print()
 
 print("\n" + "="*50 + "\n")
+
+# 두 번째 대화 - 후속 질문 (상태 히스토리가 누적됨)
 print("두 번째 대화:")
 events = graph.stream(
     {
@@ -83,14 +92,16 @@ for event in events:
 
 print("\n" + "="*50 + "\n")
 
-# 상태 히스토리 검색 및 특정 상태 선택
+# === 타임 트래블 기능 시작 ===
+
+# 저장된 모든 상태 히스토리 탐색
 print("상태 히스토리 검색:")
 to_replay = None
 for state in graph.get_state_history(config):
     print(f"메시지 수: {len(state.values['messages'])}, 다음 노드: {state.next}")
     print("-" * 80)
     if len(state.values["messages"]) == 6:
-        # 메시지 수가 6개인 특정 상태를 선택 (임의로 선택)
+        # 특정 조건의 상태를 선택 (메시지 6개 시점으로 되돌아가기)
         to_replay = state
 
 print(f"\n재생할 상태의 다음 노드: {to_replay.next}")
@@ -98,9 +109,10 @@ print(f"재생할 상태의 config: {to_replay.config}")
 
 print("\n" + "="*50 + "\n")
 
-# 선택된 상태에서 대화 재개 (Time Travel)
+# 과거 상태로 되돌아가서 실행 재개 (Time Travel)
 print("선택된 상태에서 대화 재개:")
-# `to_replay.config`의 `checkpoint_id`는 체크포인터에 저장된 상태에 해당됩니다.
+# 과거의 체크포인트 상태로 되돌아가서 다시 실행
+# None을 전달하면 해당 체크포인트에서 중단된 지점부터 재개
 for event in graph.stream(None, to_replay.config, stream_mode="values"):
     if "messages" in event:
         event["messages"][-1].pretty_print()
